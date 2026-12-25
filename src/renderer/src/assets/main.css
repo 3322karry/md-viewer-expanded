@@ -225,6 +225,23 @@ body {
   background-color: var(--accent-hover);
 }
 
+.welcome-url-btn {
+  padding: 11px 20px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--accent-color);
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--accent-color);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+  -webkit-app-region: no-drag;
+}
+
+.welcome-url-btn:hover {
+  background-color: var(--bg-tertiary);
+}
+
 /* 欢迎页操作区 */
 .welcome-actions {
   display: flex;

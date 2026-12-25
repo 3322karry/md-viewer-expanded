@@ -1,0 +1,68 @@
+.remote-md-overlay {
+  z-index: 1100;
+}
+
+.remote-md-dialog {
+  width: min(560px, 92vw);
+}
+
+.remote-md-body {
+  padding: 14px 16px 16px;
+  overflow: auto;
+}
+
+.remote-md-description {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.remote-md-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.remote-md-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.remote-md-input:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+}
+
+.remote-md-input[aria-invalid='true'] {
+  border-color: var(--danger-color, #d33);
+}
+
+.remote-md-hint {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.remote-md-error {
+  margin-top: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.remote-md-dialog .move-to-close:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

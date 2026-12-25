@@ -10,6 +10,7 @@ import { type DocumentMarkColor } from '../shared/documentMarks'
 import { type CrossRootMoveImpactReport } from '../shared/crossRootMoveImpact'
 import type { LinkedReadRequest, LinkedDocumentResult, LinkedAttachmentResult, LinkedReadActionResult } from '../shared/linkRead'
 import type { LocalMediaKind, LocalResourceResolutionKind, LocalAttachmentResult, LocalAttachmentOpenResult } from '../shared/localMedia'
+import type { RemoteMarkdownFetchResult } from '../shared/remoteMarkdown'
 import type {
   ChartExamplesStatus,
   InstallChartExamplesResult,
@@ -74,6 +75,7 @@ declare global {
 
       // 文件系统操作
       openFolder: () => Promise<FolderActivation | null>
+      fetchRemoteMarkdown: (url: string) => Promise<RemoteMarkdownFetchResult>
       readDir: (path: string, trace?: DiagnosticTraceContext) => Promise<FileInfo[]>
       readWorkspaceResource: (request: WorkspaceResourceRequest, asText?: boolean, previousHandle?: string) => Promise<WorkspaceResourceResult>
       openWorkspaceResource: (handle: string) => Promise<LocalAttachmentOpenResult>

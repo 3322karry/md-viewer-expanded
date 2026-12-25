@@ -266,9 +266,9 @@ function LeafPanel({
           e.dataTransfer.effectAllowed = 'move'
         }}
       >
-        <span className="panel-filename" title={tab?.file.path}>
+        <span className="panel-filename" title={tab?.remoteRequestedUrl || tab?.file.path}>
           {tab?.file.name || '(无文件)'}
-          {tab?.linkedReadOnly && <span className="tab-linked-readonly">外部只读 · 临时</span>}
+          {tab?.linkedReadOnly && <span className="tab-linked-readonly">{tab.remoteUrl ? '在线只读 · 临时' : '外部只读 · 临时'}</span>}
         </span>
         <div className="panel-actions">
           {/* 向右分屏 */}

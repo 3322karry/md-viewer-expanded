@@ -28,6 +28,7 @@ interface NavigationBarProps {
   isAlwaysOnTop: boolean
   onToggleAlwaysOnTop: () => void
   onOpenFolder: () => void
+  onOpenRemoteUrl: () => void
   onSelectHistoryFolder: (folderPath: string) => void
   onSelectRecentFile: (path: string) => void
   onFileSelect: (file: FileInfo, scrollToLine?: number, highlightKeyword?: string) => void
@@ -57,6 +58,7 @@ export function NavigationBar({
   isAlwaysOnTop,
   onToggleAlwaysOnTop,
   onOpenFolder,
+  onOpenRemoteUrl,
   onSelectHistoryFolder,
   onSelectRecentFile,
   onFileSelect,
@@ -86,18 +88,20 @@ export function NavigationBar({
         <span className="nav-logo-text">MD Viewer</span>
       </div>
 
-      <button
-        className={`nav-panel-toggle left nav-instant-tooltip ${sidebarCollapsed ? '' : 'active'}`}
-        onClick={onToggleSidebar}
-        data-tooltip={sidebarCollapsed ? '显示文件树' : '隐藏文件树'}
-        aria-label={sidebarCollapsed ? '显示文件树' : '隐藏文件树'}
-        aria-pressed={!sidebarCollapsed}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="3" y="3" width="18" height="18" rx="3" />
-          <path d="M9 3v18" />
-        </svg>
-      </button>
+      {folderPath && (
+        <button
+          className={`nav-panel-toggle left nav-instant-tooltip ${sidebarCollapsed ? '' : 'active'}`}
+          onClick={onToggleSidebar}
+          data-tooltip={sidebarCollapsed ? '显示文件树' : '隐藏文件树'}
+          aria-label={sidebarCollapsed ? '显示文件树' : '隐藏文件树'}
+          aria-pressed={!sidebarCollapsed}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="3" />
+            <path d="M9 3v18" />
+          </svg>
+        </button>
+      )}
 
       {fileBrowserAction}
       {/* 当前文件夹路径 + 快捷操作 */}
@@ -154,6 +158,14 @@ export function NavigationBar({
             aria-label="打开上次导出的文件"
           ><UiIcon name="document" /></button>
         )}
+        <button
+          className="nav-remote-md-btn nav-instant-tooltip"
+          onClick={onOpenRemoteUrl}
+          data-tooltip="从 URL 查看 Markdown"
+          aria-label="从 URL 查看 Markdown"
+        >
+          <UiIcon name="globe" />
+        </button>
         {/* v1.4.2：窗口置顶按钮 */}
         <button
           className={`nav-always-on-top-btn nav-instant-tooltip ${isAlwaysOnTop ? 'active' : ''}`}

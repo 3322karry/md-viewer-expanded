@@ -40,6 +40,7 @@ const mockApi = {
   getFolderTabSession: vi.fn().mockResolvedValue({ tabs: [] }),
   saveFolderTabSession: vi.fn().mockResolvedValue(undefined),
   openFolder: vi.fn(),
+  fetchRemoteMarkdown: vi.fn(),
   readDir: vi.fn(),
   readFile: vi.fn(),
   watchFolder: vi.fn().mockResolvedValue(undefined),
@@ -318,6 +319,37 @@ describe('App 集成测试', () => {
       expect(screen.getByText('欢迎使用 MD Viewer')).toBeInTheDocument()
       expect(screen.getByText('一个简洁的 Markdown 预览工具')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: '打开文件夹' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '从 URL 打开' })).toBeInTheDocument()
+    })
+
+    it('从欢迎页输入 URL 后以在线只读标签打开 Markdown', async () => {
+      mockApi.fetchRemoteMarkdown.mockResolvedValue({
+        ok: true,
+        document: {
+          requestedUrl: 'https://github.com/owner/repo/blob/main/README.md',
+          url: 'https://raw.githubusercontent.com/owner/repo/main/README.md',
+          name: 'README.md',
+          content: '# 远程标题\n\n在线正文',
+          contentType: 'text/markdown',
+          fetchedAt: 1,
+        },
+      })
+      render(<App />)
+
+      fireEvent.click(screen.getByRole('button', { name: '从 URL 打开' }))
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.change(within(dialog).getByLabelText('Markdown URL'), {
+        target: { value: 'https://github.com/owner/repo/blob/main/README.md' },
+      })
+      fireEvent.click(within(dialog).getByRole('button', { name: '打开' }))
+
+      await waitFor(() => expect(mockApi.fetchRemoteMarkdown).toHaveBeenCalledWith(
+        'https://github.com/owner/repo/blob/main/README.md',
+      ))
+      await waitFor(() => expect(screen.getByRole('tab', { name: /README\.md/ })).toBeInTheDocument())
+      expect(screen.getByText('在线只读 · 临时')).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: '远程标题' })).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
 
     it('从欢迎页直达图表离线示例', async () => {

@@ -46,6 +46,7 @@ export type { SplitPanelProps } from './SplitPanel'
 export { ExportTaskView } from './ExportTaskView'
 export { PreflightPanel } from './PreflightPanel'
 export { MoveToDialog } from './MoveToDialog'
+export { RemoteMarkdownDialog } from './RemoteMarkdownDialog'
 export { RenameRepairDialog } from './RenameRepairDialog'
 export { FileTreeMoveRepairDialog } from './FileTreeMoveRepairDialog'
 

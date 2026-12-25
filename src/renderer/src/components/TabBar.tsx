@@ -14,6 +14,8 @@ export interface Tab {
   renameCandidatePath?: string
   diagnosticOperation?: RendererFileDiagnosticOperation
   linkedReadOnly?: boolean  // 临时单文件阅读；许可只保存在窗口私有内存
+  remoteUrl?: string  // 在线 Markdown 的最终可请求地址；仅窗口内存，不写入会话
+  remoteRequestedUrl?: string  // 用户输入的原始 URL / GitHub 页面地址，用于说明来源
 }
 
 interface TabBarProps {
@@ -211,12 +213,14 @@ export function TabBar({ tabs, activeTabId, onTabClick, onTabClose, onTabPin, on
             ) : (
               <span className="tab-icon"><UiIcon name="document" /></span>
             )}
-            <span className="tab-name" title={tab.linkedReadOnly
-              ? `${tab.file.path}\n外部只读 · 临时：仅当前窗口会话有效；重启或跨窗口转移不携带，请从来源链接重新打开。`
+            <span className="tab-name" title={tab.remoteUrl
+              ? `${tab.remoteRequestedUrl || tab.file.path}\n实际来源：${tab.remoteUrl}\n在线只读 · 临时：仅当前窗口会话有效，不写入本地；重启、切换文件夹或跨窗口转移后需重新从 URL 打开。`
+              : tab.linkedReadOnly
+                ? `${tab.file.path}\n外部只读 · 临时：仅当前窗口会话有效；重启或跨窗口转移不携带，请从来源链接重新打开。`
               : tab.file.path}>
               {tab.file.name}
             </span>
-            {tab.linkedReadOnly && <span className="tab-linked-readonly">外部只读 · 临时</span>}
+            {tab.linkedReadOnly && <span className="tab-linked-readonly">{tab.remoteUrl ? '在线只读 · 临时' : '外部只读 · 临时'}</span>}
             {/* v1.3.6：固定标签不显示关闭按钮 */}
             {!tab.isPinned && (
               <button

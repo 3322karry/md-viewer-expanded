@@ -21,6 +21,7 @@ import {
 import type { ParsedWikiReference } from '../../../shared/markdown/obsidianSyntax'
 import { isBareWikiDocumentName } from '../../../shared/markdown/wikiDocumentNames'
 import { BLOCK_ANCHOR_PREFIX, inspectMarkdownBlock } from '../../../shared/markdown/blocks'
+import { isRemoteMarkdownUrl, resolveRemoteMarkdownReference } from '../../../shared/remoteMarkdown'
 import { annotateLinkOccurrences, captureLinkView, locateLinkView, locateMarkdownBlock, previewRevision, SINGLE_NAVIGATION_LEAF, type PreviewLinkContext, type LinkPositionRequest } from '../utils/linkNavigation'
 
 // v1.6.0: 图表渲染 hooks（从 VirtualizedMarkdown 提取）
@@ -299,6 +300,7 @@ function findFencedCodeRanges(lines: string[]): FencedCodeRange[] {
 
 function normalizeLocalImageSources(root: HTMLElement, markdownFilePath?: string): void {
   if (!markdownFilePath) return
+  const remoteBase = isRemoteMarkdownUrl(markdownFilePath) ? markdownFilePath : undefined
 
   root.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
     const encodedMarker = img.getAttribute(LOCAL_IMAGE_MARKER_ATTRIBUTE)
@@ -306,12 +308,18 @@ function normalizeLocalImageSources(root: HTMLElement, markdownFilePath?: string
       const marker = decodeLocalImageMarker(encodedMarker)
       img.removeAttribute(LOCAL_IMAGE_MARKER_ATTRIBUTE)
       img.removeAttribute('src')
-      if (!marker || !window.api.issueLocalImageUrl) return
+      if (!marker) return
       img.alt = marker.alt
       if (marker.dimensions) {
         img.width = marker.dimensions.width
         if (marker.dimensions.height) img.height = marker.dimensions.height
       }
+      if (remoteBase) {
+        const resolved = resolveRemoteMarkdownReference(remoteBase, marker.ref)
+        if (resolved && /^https:\/\//i.test(resolved)) img.setAttribute('src', resolved)
+        return
+      }
+      if (!window.api.issueLocalImageUrl) return
       void window.api.issueLocalImageUrl(
         markdownFilePath,
         marker.ref,
@@ -328,6 +336,13 @@ function normalizeLocalImageSources(root: HTMLElement, markdownFilePath?: string
     if (!rawSrc) return
     const src = safeDecodeURIComponent(rawSrc)
     if (src.startsWith('http://') || src.startsWith('https://') || src.startsWith('data:') || src.startsWith('blob:')) {
+      return
+    }
+    if (remoteBase) {
+      // 在线文档的相对图片按文档最终 URL 解析；CSP 只允许 https 远程图片。
+      const resolved = resolveRemoteMarkdownReference(remoteBase, src)
+      if (resolved && /^https:\/\//i.test(resolved)) img.setAttribute('src', resolved)
+      else img.removeAttribute('src')
       return
     }
     if (src.startsWith('local-image:') || src.startsWith('/') || !window.api.issueLocalImageUrl) {

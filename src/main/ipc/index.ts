@@ -14,6 +14,7 @@ import { registerDiagnosticsHandlers } from './diagnosticsHandlers'
 import { registerExampleHandlers } from './exampleHandlers'
 import { registerDirectoryBrowserHandlers } from './directoryBrowserHandlers'
 import { registerDirectoryBrowserActions } from './directoryBrowserActions'
+import { registerRemoteMarkdownHandlers } from './remoteMarkdownHandlers'
 
 export type { IPCContext, AppState } from './context'
 export { getFileWatcherState } from './fileHandlers'
@@ -26,6 +27,7 @@ export function registerAllHandlers(ctx: IPCContext): void {
   registerFileHandlers(ctx)
   registerDirectoryBrowserHandlers(ctx)
   registerDirectoryBrowserActions(ctx)
+  registerRemoteMarkdownHandlers(ctx)
   registerExportHandlers(ctx)
   registerMenuHandlers(ctx)
   registerDataHandlers(ctx)

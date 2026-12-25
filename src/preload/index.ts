@@ -10,6 +10,7 @@ import type { DocumentMarkColor } from '../shared/documentMarks'
 import type { CrossRootMoveImpactReport } from '../shared/crossRootMoveImpact'
 import type { LinkedReadRequest, LinkedDocumentResult, LinkedAttachmentResult, LinkedReadActionResult } from '../shared/linkRead'
 import type { LocalMediaKind, LocalResourceResolutionKind, LocalAttachmentResult, LocalAttachmentOpenResult } from '../shared/localMedia'
+import type { RemoteMarkdownFetchResult } from '../shared/remoteMarkdown'
 import type {
   ChartExamplesStatus,
   InstallChartExamplesResult,
@@ -49,6 +50,8 @@ const api = {
 
   // 文件系统操作 (v1.0 核心功能)
   openFolder: () => ipcRenderer.invoke('dialog:openFolder') as Promise<FolderActivation | null>,
+  fetchRemoteMarkdown: (url: string) =>
+    ipcRenderer.invoke('remoteMarkdown:fetch', url) as Promise<RemoteMarkdownFetchResult>,
   readDir: (path: string, trace?: DiagnosticTraceContext) =>
     trace
       ? ipcRenderer.invoke('fs:readDir', path, trace)

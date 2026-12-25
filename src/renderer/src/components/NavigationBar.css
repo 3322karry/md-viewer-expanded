@@ -87,6 +87,7 @@ body[data-platform="darwin"] .titlebar-drag-region {
 .nav-refresh-btn,
 .nav-settings-btn,
 .nav-last-export-btn,
+.nav-remote-md-btn,
 .nav-always-on-top-btn,
 .nav-panel-toggle,
 .recent-files-btn,
@@ -205,6 +206,10 @@ body[data-platform="darwin"] .titlebar-drag-region {
 }
 
 .nav-settings-btn:hover {
+  background: var(--bg-tertiary);
+}
+
+.nav-remote-md-btn:hover {
   background: var(--bg-tertiary);
 }
 

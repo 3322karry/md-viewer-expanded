@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useCallback, useMemo, useRef, useState } from 'react'
-import { FileTree, FileInfo, VirtualizedMarkdown, TabBar, Tab, SearchBar, SearchBarHandle, ErrorBoundary, ToastContainer, ThemeToggle, FolderHistoryDropdown, RecentFilesDropdown, SettingsPanel, FloatingNav, ReadAloudBar, BookmarkPanel, Bookmark, BookmarkBar, Header, NavigationBar, ShortcutsHelpDialog, ImageLightbox, LightboxState, SplitPanel, ExportTaskView, QuickEditDrawer, MarkdownEditWorkbench, PreflightPanel, MoveToDialog, RenameRepairDialog, WorkspaceSwitcher, WorkspaceImportControl, LoadingPlaceholder, MissingFilePlaceholder } from './components'
+import { FileTree, FileInfo, VirtualizedMarkdown, TabBar, Tab, SearchBar, SearchBarHandle, ErrorBoundary, ToastContainer, ThemeToggle, FolderHistoryDropdown, RecentFilesDropdown, SettingsPanel, FloatingNav, ReadAloudBar, BookmarkPanel, Bookmark, BookmarkBar, Header, NavigationBar, ShortcutsHelpDialog, ImageLightbox, LightboxState, SplitPanel, ExportTaskView, QuickEditDrawer, MarkdownEditWorkbench, PreflightPanel, MoveToDialog, RenameRepairDialog, WorkspaceSwitcher, WorkspaceImportControl, LoadingPlaceholder, MissingFilePlaceholder, RemoteMarkdownDialog } from './components'
 import { FileBrowserPanel, type FileBrowserPanelHandle } from './components/FileBrowserPanel'
 import { browserContentMinimum, useBrowserLayout } from './hooks/useBrowserLayout'
 import { BrowserNameDialog } from './components/BrowserNameDialog'
@@ -45,6 +45,7 @@ import { inspectMarkdownBlock } from '../../shared/markdown/blocks'
 import { appendLinkVisit, bindLinkVisits, createRootNavigation, reconcileLinkPanels, type LinkLeafNavigation, type LinkPanelLayout, type LinkVisit, type PreviewLinkContext, type LinkOrigin } from './utils/linkNavigation'
 import { LocalAttachmentDialog, LocalAttachmentContent, type LocalAttachmentDialogHandle } from './components/LocalAttachmentDialog'
 import type { BacklinkItem } from './components/BacklinksPanel'
+import { resolveRemoteMarkdownReference } from '../../shared/remoteMarkdown'
 import {
   getActiveWorkspaceLifecycleKey,
   getActiveWorkspaceOperationContext,
@@ -871,6 +872,8 @@ function App(): React.JSX.Element {
     setPreviewElement(element)
   }, [])
 
+  const [showRemoteMarkdownDialog, setShowRemoteMarkdownDialog] = useState(false)
+  const remoteOpenSequenceRef = useRef(0)
   const [attachmentRequest, setAttachmentRequest] = useState<{
     id: string
     source: string
@@ -905,9 +908,16 @@ function App(): React.JSX.Element {
     })
   }, [displayedTabForLeaf])
   const handleAttachmentLinkClick = useCallback((resourceRef: string, source: string, context: PreviewLinkContext) => {
-    const lifecycle = getActiveWorkspaceLifecycleKey()
     const tab = displayedTabForLeaf(context.leafId)
-    if (!lifecycle || !tab || tab.id !== context.tabId || tab.file.path !== source) return
+    if (!tab || tab.id !== context.tabId || tab.file.path !== source) return
+    if (tab.remoteUrl) {
+      const resolved = resolveRemoteMarkdownReference(tab.remoteUrl, resourceRef)
+      if (resolved) void window.api.openExternal(resolved)
+      else toast.info('在线文档中的该链接无法解析为可在浏览器打开的 http(s) 地址。')
+      return
+    }
+    const lifecycle = getActiveWorkspaceLifecycleKey()
+    if (!lifecycle) return
     const memory = linkWorkspacesRef.current.get(lifecycle.workspaceId)
     const binding = memory?.documents.get(tab.id)
     if (tab.linkedReadOnly && binding?.filePath !== source) return
@@ -936,7 +946,7 @@ function App(): React.JSX.Element {
     const request = { id, source, readRequest, isCurrent, context, lifecycle }
     attachmentRequestRef.current = request
     setAttachmentRequest(request)
-  }, [displayedTabForLeaf])
+  }, [displayedTabForLeaf, toast])
   const handleAttachmentShortcut = useCallback((action: 'close' | 'search'): boolean => {
     if (!attachmentRequestRef.current) {
       if (!resourcePreviewRef.current) return false
@@ -1659,7 +1669,20 @@ function App(): React.JSX.Element {
   const handleRefreshFiles = useCallback(async () => {
     const currentFolderPath = useFileStore.getState().folderPath
     const lifecycle = getActiveWorkspaceLifecycleKey()
-    if (!currentFolderPath || !lifecycle || lifecycle.primaryRoot !== currentFolderPath) return
+    if (!currentFolderPath) {
+      if (!lifecycle || !tabsRef.current.some(tab => tab.remoteUrl)) return
+      try {
+        await reconcileLoadedDocuments()
+        if (isActiveWorkspaceLifecycleKey(lifecycle)) toast.success('已刷新在线文档')
+      } catch (error) {
+        console.error('Failed to refresh online documents:', error)
+        if (isActiveWorkspaceLifecycleKey(lifecycle)) {
+          toast.error(`刷新在线文档失败：${error instanceof Error ? error.message : '未知错误'}`)
+        }
+      }
+      return
+    }
+    if (!lifecycle || lifecycle.primaryRoot !== currentFolderPath) return
     setIsLoading(true)
     try {
       const fileList = await window.api.readDir(currentFolderPath)
@@ -1676,7 +1699,7 @@ function App(): React.JSX.Element {
     } finally {
       if (isActiveWorkspaceLifecycleKey(lifecycle)) setIsLoading(false)
     }
-  }, [])
+  }, [toast])
 
   // 文件重命名处理
   const handleFileRenamed = useCallback(async (oldPath: string, newName: string) => {
@@ -2334,6 +2357,55 @@ function App(): React.JSX.Element {
     }
   }, [applyFolderActivation, archiveCurrentFolderTabs, beginBrowserNavigation, commitDocumentNavigation, confirmLeaveDirtyActiveTab, handleFileSelect, handleSelectRecentFile, invalidateLinkRequest, resetLinkRoot, refreshExistingTabContent, setHighlightKeyword, setScrollToLine, setScrollToRatio, toast])
 
+  const openRemoteMarkdownTab = useCallback(async (rawUrl: string): Promise<void> => {
+    const requestId = ++remoteOpenSequenceRef.current
+    if (typeof window.api.fetchRemoteMarkdown !== 'function') {
+      throw new Error('当前版本不支持 URL 读取，请完全退出并重新启动 MD Viewer。')
+    }
+    const result = await window.api.fetchRemoteMarkdown(rawUrl)
+    if (requestId !== remoteOpenSequenceRef.current) return
+    if (!result.ok) throw new Error(result.error.message)
+    const document = result.document
+    const existing = tabsRef.current.find(tab => tab.remoteUrl === document.url)
+    if (!existing && !confirmLeaveDirtyActiveTab(`remote:${document.url}`)) {
+      throw new Error('已取消打开：当前文档有未保存草稿。')
+    }
+    if (existing) {
+      const updated: Tab = {
+        ...existing,
+        file: { ...existing.file, name: document.name, path: document.url },
+        content: document.content,
+        linkedReadOnly: true,
+        missing: false,
+        renameCandidatePath: undefined,
+        remoteUrl: document.url,
+        remoteRequestedUrl: document.requestedUrl,
+      }
+      setTabs(previous => previous.map(tab => tab.id === existing.id ? updated : tab))
+      setActiveTabId(existing.id, { source: 'external-file' })
+      resetLinkRoot(updated)
+      setScrollToLine(undefined)
+      setScrollToRatio(undefined)
+      setHighlightKeyword(undefined)
+      return
+    }
+    const newTab: Tab = {
+      id: `tab-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+      file: { name: document.name, path: document.url, isDirectory: false },
+      content: document.content,
+      linkedReadOnly: true,
+      isPinned: false,
+      remoteUrl: document.url,
+      remoteRequestedUrl: document.requestedUrl,
+    }
+    setTabs(previous => [...previous, newTab])
+    setActiveTabId(newTab.id, { source: 'external-file' })
+    resetLinkRoot(newTab)
+    setScrollToLine(undefined)
+    setScrollToRatio(undefined)
+    setHighlightKeyword(undefined)
+  }, [confirmLeaveDirtyActiveTab, resetLinkRoot, setActiveTabId, setHighlightKeyword, setScrollToLine, setScrollToRatio, setTabs])
+
   const navigateMarkdownLink = useCallback(async (options: {
     leafId: string
     href?: string
@@ -2599,9 +2671,27 @@ function App(): React.JSX.Element {
   const handleMarkdownLinkClick = useCallback(async (href: string, currentFilePath: string, context?: PreviewLinkContext) => {
     const leafId = context?.leafId ?? (useTabStore.getState().splitState.root
       ? useTabStore.getState().splitState.activeLeafId : SINGLE_LEAF_ID)
-    if (displayedTabForLeaf(leafId)?.file.path !== currentFilePath) return
+    const tab = displayedTabForLeaf(leafId)
+    if (tab?.file.path !== currentFilePath) return
+    if (tab.remoteUrl) {
+      if (href.startsWith('wiki:')) {
+        toast.info('在线只读文档暂不支持 Wiki 链接。')
+        return
+      }
+      const resolved = resolveRemoteMarkdownReference(tab.remoteUrl, href)
+      if (!resolved) {
+        toast.error('在线文档中的该链接无法解析为 http(s) 地址。')
+        return
+      }
+      try {
+        await openRemoteMarkdownTab(resolved)
+      } catch (error) {
+        toast.error(`无法打开在线文档：${error instanceof Error ? error.message : '未知错误'}`)
+      }
+      return
+    }
     await navigateMarkdownLink({ leafId, href, context })
-  }, [displayedTabForLeaf, navigateMarkdownLink])
+  }, [displayedTabForLeaf, navigateMarkdownLink, openRemoteMarkdownTab, toast])
   const getLinkOrigin = useCallback((leafId: string): LinkOrigin | undefined => {
     const panel = linkPanelForLeaf(leafId)
     const current = panel?.chain.visits[panel.chain.cursor]
@@ -3565,6 +3655,12 @@ function App(): React.JSX.Element {
         isOpen={showShortcutsHelp}
         onClose={() => setShowShortcutsHelp(false)}
       />
+      {showRemoteMarkdownDialog && (
+        <RemoteMarkdownDialog
+          onOpen={openRemoteMarkdownTab}
+          onClose={() => setShowRemoteMarkdownDialog(false)}
+        />
+      )}
 
       <MoveToDialog
         isOpen={moveToSources !== null}
@@ -3610,7 +3706,7 @@ function App(): React.JSX.Element {
       )}
 
       <main className="main-content">
-        {!folderPath ? (
+        {!folderPath && !tabs.some(tab => tab.remoteUrl) ? (
           <div className="welcome">
             <Header>
               <NavigationBar
@@ -3621,6 +3717,7 @@ function App(): React.JSX.Element {
                 isAlwaysOnTop={isAlwaysOnTop}
                 onToggleAlwaysOnTop={toggleAlwaysOnTop}
                 onOpenFolder={handleOpenFolder}
+                onOpenRemoteUrl={() => setShowRemoteMarkdownDialog(true)}
                 onSelectHistoryFolder={handleSelectHistoryFolder}
                 onSelectRecentFile={handleSelectRecentFile}
                 onFileSelect={handleFileSelect}
@@ -3647,6 +3744,13 @@ function App(): React.JSX.Element {
               <div className="welcome-actions">
                 <button className="open-folder-btn" onClick={handleOpenFolder}>
                   打开文件夹
+                </button>
+                <button
+                  type="button"
+                  className="welcome-url-btn"
+                  onClick={() => setShowRemoteMarkdownDialog(true)}
+                >
+                  从 URL 打开
                 </button>
                 <FolderHistoryDropdown
                   onSelectFolder={handleSelectHistoryFolder}
@@ -3681,6 +3785,7 @@ function App(): React.JSX.Element {
                 isAlwaysOnTop={isAlwaysOnTop}
                 onToggleAlwaysOnTop={toggleAlwaysOnTop}
                 onOpenFolder={handleOpenFolder}
+                onOpenRemoteUrl={() => setShowRemoteMarkdownDialog(true)}
                 onSelectHistoryFolder={handleSelectHistoryFolder}
                 onSelectRecentFile={handleSelectRecentFile}
                 onFileSelect={handleFileSelect}
@@ -3754,7 +3859,7 @@ function App(): React.JSX.Element {
             </Header>
 
             <div className={`workspace ${isResizing ? 'resizing' : ''}`}>
-              {sidebarCollapsed ? null : (
+              {folderPath && !sidebarCollapsed ? (
                 <aside className="sidebar" style={{ width: sidebarWidth }}>
                   <div id="file-tree-panel" className="file-tree-container">
                   {isLoading ? (
@@ -3776,9 +3881,9 @@ function App(): React.JSX.Element {
                   )}
                   </div>
                 </aside>
-              )}
+              ) : null}
 
-              {!sidebarCollapsed && <div className="resize-handle" onMouseDown={handleResizeStart} />}
+              {folderPath && !sidebarCollapsed && <div className="resize-handle" onMouseDown={handleResizeStart} />}
 
               {folderPath && activeWorkspaceId && activeWorkspaceEpoch !== undefined && <FileBrowserPanel
                 key={`${activeWorkspaceId}:${activeWorkspaceEpoch}`}
@@ -3918,7 +4023,7 @@ function App(): React.JSX.Element {
                                 <p className="placeholder">选择一个 Markdown 文件开始预览</p>
                               )}
                             </div>
-                            {activeTab && isMarkdownFile(activeTab.file.path) && (
+                            {activeTab && (activeTab.remoteUrl || isMarkdownFile(activeTab.file.path)) && (
                               <FloatingNav
                                 containerRef={previewRef}
                                 markdown={activePreviewContent}
@@ -3927,7 +4032,7 @@ function App(): React.JSX.Element {
                                 linkOrigin={getLinkOrigin(SINGLE_LEAF_ID)}
                               />
                             )}
-                            {activeTab && isMarkdownFile(activeTab.file.path) && (
+                            {activeTab && (activeTab.remoteUrl || isMarkdownFile(activeTab.file.path)) && (
                               <ReadAloudBar
                                 containerRef={previewRef}
                                 filePath={activeTab.file.path}
